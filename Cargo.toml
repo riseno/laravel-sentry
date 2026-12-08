@@ -9,7 +9,12 @@ readme = "README.md"
 repository = "https://github.com/riseno/laravel-sentry"
 keywords = ["laravel", "sentry", "error-reporting", "monitoring"]
 categories = ["web-programming", "development-tools::debugging"]
-publish = false
+# Git already leaves these out. This keeps them out when packaging outside git too.
+exclude = [".env", "*.sqlite*"]
+
+[package.metadata.docs.rs]
+# `database` needs a driver to build.
+features = ["database", "opentelemetry", "laravel/database-sqlite"]
 
 [features]
 # Query breadcrumbs. Laravel doesn't build `database` without a driver, so turn it on in an

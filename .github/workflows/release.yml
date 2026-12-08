@@ -24,8 +24,8 @@ jobs:
     needs: version
     uses: ./.github/workflows/ci.yml
 
-  # No crates.io job yet: Cargo.toml has `publish = false`, and Trusted Publishing can only be set
-  # up for a crate that already exists on crates.io.
+  # No crates.io job yet: Trusted Publishing can only be set up for a crate that already exists on
+  # crates.io.
   release:
     needs: check
     runs-on: ubuntu-latest
