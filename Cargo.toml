@@ -1,0 +1,34 @@
+[package]
+name = "laravel-sentry"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Sentry error reporting for Laravel Rust."
+license = "MIT"
+readme = "README.md"
+keywords = ["laravel", "sentry", "error-reporting", "monitoring"]
+categories = ["web-programming", "development-tools::debugging"]
+publish = false
+
+[features]
+# Query breadcrumbs. Laravel doesn't build `database` without a driver, so turn it on in an
+# application that has one.
+database = ["laravel/database"]
+# Links errors to the traces Laravel exports over OTLP.
+opentelemetry = ["laravel/opentelemetry", "dep:opentelemetry"]
+
+[dependencies]
+laravel = { package = "laravel-rust", version = "=0.2.0", default-features = false }
+sentry = { version = "0.49", default-features = false, features = ["backtrace", "contexts", "reqwest", "rustls-no-provider", "tracing"] }
+# The rest are already in laravel-rust's dependency tree.
+opentelemetry = { version = "0.33", default-features = false, features = ["trace"], optional = true }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
+
+[dev-dependencies]
+# The queue tests run a real worker, which needs a database.
+laravel = { package = "laravel-rust", version = "=0.2.0", default-features = false, features = ["database-sqlite"] }
+sentry = { version = "0.49", default-features = false, features = ["test"] }
+http = "1"
+thiserror = "2"
