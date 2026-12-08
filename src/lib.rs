@@ -4,13 +4,15 @@
 //! Laravel's error handler reports: server errors, panics, failed jobs and failed scheduled tasks.
 //! [`capture_request`] gives each request's events the request and the signed-in user, and the
 //! logging [`layer`] gives every job, scheduled task and command a scope of its own, with log lines
-//! as breadcrumbs. Scheduled tasks can check in with Sentry Crons, and `sentry:test` sends a test
+//! as breadcrumbs. Tasks marked with [`SentryMonitor`] check in with Sentry Crons, and
+//! [`report_uncaught_panics`] reports the panics Laravel doesn't catch. `sentry:test` sends a test
 //! event. Traces stay with Laravel's OTLP exporter, which Sentry accepts.
 
 mod command;
 mod config;
 mod crons;
 mod layer;
+mod panics;
 mod provider;
 #[cfg(feature = "database")]
 mod queries;
@@ -21,7 +23,9 @@ mod traces;
 mod user;
 
 pub use config::SentryConfig;
+pub use crons::SentryMonitor;
 pub use layer::layer;
+pub use panics::report_uncaught_panics;
 pub use provider::SentryServiceProvider;
 pub use request::capture_request;
 

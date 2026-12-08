@@ -8,9 +8,19 @@ pub(crate) fn report(error: &laravel::Error) {
     Hub::current().capture_event(event(error));
 }
 
-/// The event for an error: its causes, innermost first, then the error itself, which a caught
-/// panic replaces with the panic.
+/// The event for an error: its causes, innermost first, then the error itself. A caught panic is
+/// the panic.
 fn event(error: &laravel::Error) -> Event<'static> {
+    // The error's own message, without the causes that its `Display` adds.
+    let message = error
+        .chain()
+        .next()
+        .map(ToString::to_string)
+        .unwrap_or_default();
+    if error.type_name().ends_with("errors::panic::Panic") {
+        return caught_panic(&message);
+    }
+
     let mut exception: Vec<Exception> = error
         .chain()
         .skip(1)
@@ -21,28 +31,16 @@ fn event(error: &laravel::Error) -> Event<'static> {
         })
         .collect();
     exception.reverse();
-
-    // The error's own message, without the causes that its `Display` adds.
-    let message = error
-        .chain()
-        .next()
-        .map(ToString::to_string)
-        .unwrap_or_default();
-    let panicked = error.type_name().ends_with("errors::panic::Panic");
-    exception.push(if panicked {
-        panic(&message)
-    } else {
-        Exception {
-            ty: error.type_name().to_owned(),
-            value: Some(message),
-            stacktrace: stacktrace(error),
-            ..Exception::default()
-        }
+    exception.push(Exception {
+        ty: error.type_name().to_owned(),
+        value: Some(message),
+        stacktrace: stacktrace(error),
+        ..Exception::default()
     });
 
     Event {
         exception: exception.into(),
-        level: if panicked { Level::Fatal } else { Level::Error },
+        level: Level::Error,
         ..Event::default()
     }
 }
@@ -55,54 +53,61 @@ fn stacktrace(error: &laravel::Error) -> Option<Stacktrace> {
     }
     let location = error.location()?;
 
-    Some(Stacktrace {
-        frames: vec![frame(location.file(), location.line(), location.column())],
-        ..Stacktrace::default()
-    })
+    Some(at(location.file(), location.line(), location.column()))
 }
 
-/// A caught panic, from its message: `panic at src/reports.rs:42:9: the disk is full`.
-fn panic(message: &str) -> Exception {
-    let (stacktrace, value) = match message
+/// A panic Laravel caught, from its message: `panic at src/reports.rs:42:9: the disk is full`.
+fn caught_panic(message: &str) -> Event<'static> {
+    match message
         .strip_prefix("panic at ")
         .and_then(|rest| rest.split_once(": "))
     {
-        Some((location, value)) => (panic_frame(location), value),
-        None => (None, message.strip_prefix("panic: ").unwrap_or(message)),
-    };
+        Some((location, value)) => panic(value, place(location)),
+        None => panic(message.strip_prefix("panic: ").unwrap_or(message), None),
+    }
+}
 
-    Exception {
+/// The place in `file:line:column`.
+fn place(location: &str) -> Option<Stacktrace> {
+    let mut parts = location.rsplitn(3, ':');
+    let column = parts.next()?.parse().ok()?;
+    let line = parts.next()?.parse().ok()?;
+
+    Some(at(parts.next()?, line, column))
+}
+
+/// The event for a panic: fatal, and not handled by the application.
+pub(crate) fn panic(message: &str, place: Option<Stacktrace>) -> Event<'static> {
+    let exception = Exception {
         ty: "panic".to_owned(),
-        value: Some(value.to_owned()),
-        stacktrace,
+        value: Some(message.to_owned()),
+        stacktrace: place,
         mechanism: Some(Mechanism {
             ty: "panic".to_owned(),
             handled: Some(false),
             ..Mechanism::default()
         }),
         ..Exception::default()
+    };
+
+    Event {
+        exception: vec![exception].into(),
+        level: Level::Fatal,
+        ..Event::default()
     }
 }
 
-fn panic_frame(location: &str) -> Option<Stacktrace> {
-    let mut parts = location.rsplitn(3, ':');
-    let column = parts.next()?.parse().ok()?;
-    let line = parts.next()?.parse().ok()?;
-    let file = parts.next()?;
-
-    Some(Stacktrace {
-        frames: vec![frame(file, line, column)],
+/// A stack trace of one frame, the place in your code where something happened.
+pub(crate) fn at(file: &str, line: u32, column: u32) -> Stacktrace {
+    Stacktrace {
+        frames: vec![Frame {
+            filename: Some(file.to_owned()),
+            lineno: Some(line.into()),
+            colno: Some(column.into()),
+            in_app: Some(true),
+            ..Frame::default()
+        }],
         ..Stacktrace::default()
-    })
-}
-
-fn frame(file: &str, line: u32, column: u32) -> Frame {
-    Frame {
-        filename: Some(file.to_owned()),
-        lineno: Some(line.into()),
-        colno: Some(column.into()),
-        in_app: Some(true),
-        ..Frame::default()
     }
 }
 
@@ -148,20 +153,23 @@ mod tests {
     }
 
     #[test]
-    fn a_panic_is_fatal_and_unhandled_where_it_panicked() {
-        let exception = panic("panic at src/http/handlers/reports.rs:42:9: the disk is full");
+    fn a_caught_panic_is_fatal_and_unhandled_where_it_panicked() {
+        let event = caught_panic("panic at src/http/handlers/reports.rs:42:9: the disk is full");
 
+        assert_eq!(event.level, Level::Fatal);
+        let exception = event.exception.last().unwrap();
         assert_eq!(exception.value.as_deref(), Some("the disk is full"));
-        assert_eq!(exception.mechanism.unwrap().handled, Some(false));
-        let frame = &exception.stacktrace.unwrap().frames[0];
+        assert_eq!(exception.mechanism.as_ref().unwrap().handled, Some(false));
+        let frame = &exception.stacktrace.as_ref().unwrap().frames[0];
         assert_eq!(
             frame.filename.as_deref(),
             Some("src/http/handlers/reports.rs")
         );
         assert_eq!((frame.lineno, frame.colno), (Some(42), Some(9)));
 
-        let unlocated = panic("panic: it panicked");
-        assert_eq!(unlocated.value.as_deref(), Some("it panicked"));
-        assert!(unlocated.stacktrace.is_none());
+        let unlocated = caught_panic("panic: it panicked");
+        let exception = unlocated.exception.last().unwrap();
+        assert_eq!(exception.value.as_deref(), Some("it panicked"));
+        assert!(exception.stacktrace.is_none());
     }
 }

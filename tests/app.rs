@@ -11,7 +11,7 @@ use laravel::prelude::*;
 use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use laravel::validation::invalid;
-use laravel_sentry::SentryConfig;
+use laravel_sentry::{SentryConfig, SentryMonitor};
 use sentry::protocol::{IpAddress, MonitorCheckInStatus, MonitorSchedule};
 use sentry::test::TestTransport;
 
@@ -88,6 +88,10 @@ async fn sync_stock() -> laravel::Result<()> {
     Err(Declined("by the warehouse").into())
 }
 
+async fn tidy() -> laravel::Result<()> {
+    Ok(())
+}
+
 fn configure(transport: &Arc<TestTransport>) -> ApplicationBuilder {
     common::configure(transport)
         .with_config(|config, _| {
@@ -123,7 +127,12 @@ fn get_paid(app: &Application) -> TestRequest {
         .acting_as(&sara())
         .header("accept", "text/html")
         .header("authorization", "Bearer secret-token")
+        .header("proxy-authorization", "Basic secret-proxy")
         .header("cookie", "laravel_session=secret-session")
+        .header("x-api-key", "secret-key")
+        .header("x-auth-token", "secret-auth")
+        .header("x-csrf-token", "secret-csrf")
+        .header("x-xsrf-token", "secret-xsrf")
         .header("x-forwarded-for", "203.0.113.5")
         .header("x-request-id", "4bf92f3577b34da6a3ce929d0e0e4736")
 }
@@ -177,9 +186,9 @@ async fn personal_data_stays_out_by_default() {
 
     let event = only(&transport);
     let sent = serde_json::to_string(&event).unwrap();
+    // Every credential's value starts with `secret-`.
     for secret in [
-        "secret-token",
-        "secret-session",
+        "secret-",
         "203.0.113.5",
         "SECRET-COUPON",
         "sara@example.com",
@@ -200,7 +209,7 @@ async fn personal_data_stays_out_by_default() {
 }
 
 #[laravel::test]
-async fn personal_data_comes_along_when_asked_for() {
+async fn personal_data_comes_along_when_asked_for_but_credentials_never_do() {
     let transport = TestTransport::new();
     let app = configure(&transport)
         .with_env("SENTRY_SEND_DEFAULT_PII", "true")
@@ -213,16 +222,15 @@ async fn personal_data_comes_along_when_asked_for() {
     assert_eq!(user.email.as_deref(), Some("sara@example.com"));
     assert_eq!(user.username.as_deref(), Some("sara"));
     assert!(matches!(user.ip_address, Some(IpAddress::Exact(_))));
+    // Laravel drops `X-Forwarded-For` from a client that isn't a trusted proxy, so only the unit
+    // tests in `request.rs` see it come along. Credentials, the query string and the body never do.
     let request = event.request.unwrap();
-    assert_eq!(request.headers["authorization"], "Bearer secret-token");
-    assert!(request.headers["cookie"].contains("laravel_session=secret-session"));
-    // The query string and the body never are.
+    assert_eq!(request.headers["accept"], "text/html");
+    let sent = serde_json::to_string(&request).unwrap();
+    for secret in ["secret-", "SECRET-COUPON"] {
+        assert!(!sent.contains(secret), "{secret} was sent: {sent}");
+    }
     assert!(request.query_string.is_none() && request.data.is_none());
-    assert!(
-        !serde_json::to_string(&request)
-            .unwrap()
-            .contains("SECRET-COUPON")
-    );
 }
 
 #[laravel::test]
@@ -299,13 +307,21 @@ async fn the_test_command_sends_an_event_and_prints_its_id() {
 }
 
 #[laravel::test]
-async fn scheduled_tasks_check_in_with_crons() {
+async fn monitored_tasks_check_in_with_crons() {
     let transport = TestTransport::new();
     let app = configure(&transport)
-        .with_env("SENTRY_CRONS", "true")
         .with_schedule(|schedule, _| {
-            schedule.call(reconcile).name("reconcile").every_minute();
-            schedule.call(sync_stock).name("sync stock").every_minute();
+            schedule
+                .call(reconcile)
+                .name("reconcile")
+                .every_minute()
+                .sentry_monitor();
+            schedule
+                .call(sync_stock)
+                .name("sync stock")
+                .every_minute()
+                .sentry_monitor_as("warehouse-sync");
+            schedule.call(tidy).name("tidy").every_minute();
         })
         .create();
 
@@ -332,12 +348,15 @@ async fn scheduled_tasks_check_in_with_crons() {
     assert!(matches!(&config.schedule, MonitorSchedule::Crontab { value } if value == "* * * * *"));
     assert_eq!(config.timezone.as_deref(), Some("UTC"));
 
-    let [started, failed] = of("sync-stock")[..] else {
+    let [started, failed] = of("warehouse-sync")[..] else {
         panic!("expected two check-ins, got {check_ins:#?}");
     };
     assert_eq!(started.status, MonitorCheckInStatus::InProgress);
     assert_eq!(failed.status, MonitorCheckInStatus::Error);
     assert_eq!(started.check_in_id, failed.check_in_id);
+
+    // The task that isn't monitored doesn't check in.
+    assert_eq!(check_ins.len(), 4, "{check_ins:#?}");
 
     // The task's error is reported too.
     let errors: Vec<_> = envelopes
@@ -352,7 +371,7 @@ async fn scheduled_tasks_check_in_with_crons() {
 }
 
 #[laravel::test]
-async fn scheduled_tasks_dont_check_in_unless_asked_to() {
+async fn a_task_that_isnt_monitored_sends_no_check_ins() {
     let transport = TestTransport::new();
     let app = configure(&transport)
         .with_schedule(|schedule, _| {

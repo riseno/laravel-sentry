@@ -6,6 +6,7 @@ rust-version = "1.99"
 description = "Sentry error reporting for Laravel Rust."
 license = "MIT"
 readme = "README.md"
+repository = "https://github.com/riseno/laravel-sentry"
 keywords = ["laravel", "sentry", "error-reporting", "monitoring"]
 categories = ["web-programming", "development-tools::debugging"]
 publish = false

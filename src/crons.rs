@@ -1,76 +1,123 @@
-use std::collections::HashMap;
 use std::future::{Ready, ready};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use laravel::context;
 use laravel::event::{Dispatcher, Event};
-use laravel::schedule::TaskInfo;
 use laravel::schedule::events::{ScheduledTaskFinished, ScheduledTaskStarting};
+use laravel::schedule::{Task, TaskInfo};
 use sentry::Hub;
 use sentry::protocol::{
     Envelope, MonitorCheckIn, MonitorCheckInStatus, MonitorConfig, MonitorSchedule,
 };
 use sentry::types::Uuid;
 
+/// The hidden context value that marks a monitored run: its slug, unless it is the task's name,
+/// and its check-in ID.
+const MONITOR: &str = "sentry.monitor";
+
 /// The longest monitor slug Sentry takes.
 const SLUG_LENGTH: usize = 50;
 
-/// Checks each scheduled task in with Sentry Crons: `in_progress` as it starts, then `ok` or
-/// `error` when it finishes. The first check-in creates the monitor, with the task's schedule.
-pub(crate) fn listen(events: &mut Dispatcher) {
-    // The check-ins of the runs in progress, oldest first, by monitor.
-    let running: Arc<Mutex<HashMap<String, Vec<Uuid>>>> = Arc::default();
+/// Checks a scheduled task in with Sentry Crons, as `->sentryMonitor()` does in PHP.
+///
+/// ```no_run
+/// use laravel_sentry::SentryMonitor;
+///
+/// laravel::Application::configure().with_schedule(|schedule, _| {
+///     schedule.command("reports:send").daily().sentry_monitor();
+///     schedule
+///         .command("users:prune")
+///         .hourly()
+///         .sentry_monitor_as("prune-users");
+/// });
+/// ```
+///
+/// Each run checks in `in_progress` as it starts, then `ok` or `error` when it finishes. The first
+/// check-in creates the monitor, with the task's cron expression in UTC.
+pub trait SentryMonitor {
+    /// Checks the task in, under a slug made from its name.
+    fn sentry_monitor(&mut self) -> &mut Self;
 
-    events.listen({
-        let running = Arc::clone(&running);
-        move |event: Event<ScheduledTaskStarting>| -> Ready<()> {
-            let id = laravel::str::uuid();
-            let check_in = check_in(id, &event.task, MonitorCheckInStatus::InProgress, None);
-            lock(&running)
-                .entry(check_in.monitor_slug.clone())
-                .or_default()
-                .push(id);
-            send(check_in);
-            ready(())
+    /// Checks the task in under `slug`.
+    fn sentry_monitor_as(&mut self, slug: impl Into<String>) -> &mut Self;
+}
+
+impl SentryMonitor for Task {
+    fn sentry_monitor(&mut self) -> &mut Self {
+        monitor(self, None)
+    }
+
+    fn sentry_monitor_as(&mut self, slug: impl Into<String>) -> &mut Self {
+        monitor(self, Some(slug.into()))
+    }
+}
+
+/// Marks each run of the task as monitored. The scheduler checks `when` predicates in the run's
+/// own context, before it dispatches the run's events, so the mark is there for the listeners.
+fn monitor(task: &mut Task, slug: Option<String>) -> &mut Task {
+    task.when(move || {
+        context::add_hidden(MONITOR, (&slug, laravel::str::uuid()));
+        ready(true)
+    })
+}
+
+/// Sends the check-ins of the monitored runs.
+pub(crate) fn listen(events: &mut Dispatcher) {
+    events.listen(|event: Event<ScheduledTaskStarting>| -> Ready<()> {
+        if let Some((slug, id)) = monitored(&event.task) {
+            send(check_in(
+                id,
+                slug,
+                &event.task.expression,
+                MonitorCheckInStatus::InProgress,
+                None,
+            ));
         }
+        ready(())
     });
-    events.listen(move |event: Event<ScheduledTaskFinished>| -> Ready<()> {
+    events.listen(|event: Event<ScheduledTaskFinished>| -> Ready<()> {
         let result = &event.result;
-        let slug = slug(&result.task.name);
-        let id = {
-            let mut running = lock(&running);
-            let id = running.get_mut(&slug).map(|ids| ids.remove(0));
-            if running.get(&slug).is_some_and(Vec::is_empty) {
-                running.remove(&slug);
-            }
-            // A run that started before Crons was listening checks in once, when it ends.
-            id.unwrap_or_else(laravel::str::uuid)
-        };
-        let status = if result.succeeded() {
-            MonitorCheckInStatus::Ok
-        } else {
-            MonitorCheckInStatus::Error
-        };
-        let duration = Duration::from(result.duration).as_secs_f64();
-        send(check_in(id, &result.task, status, Some(duration)));
+        if let Some((slug, id)) = monitored(&result.task) {
+            let status = if result.succeeded() {
+                MonitorCheckInStatus::Ok
+            } else {
+                MonitorCheckInStatus::Error
+            };
+            let duration = Duration::from(result.duration).as_secs_f64();
+            send(check_in(
+                id,
+                slug,
+                &result.task.expression,
+                status,
+                Some(duration),
+            ));
+        }
         ready(())
     });
 }
 
+/// The slug and check-in ID of this run, when its task is monitored.
+fn monitored(task: &TaskInfo) -> Option<(String, Uuid)> {
+    let (slug, id) = context::get_hidden::<(Option<String>, Uuid)>(MONITOR)?;
+
+    Some((slug.unwrap_or_else(|| self::slug(&task.name)), id))
+}
+
 fn check_in(
     id: Uuid,
-    task: &TaskInfo,
+    slug: String,
+    expression: &str,
     status: MonitorCheckInStatus,
     duration: Option<f64>,
 ) -> MonitorCheckIn {
     MonitorCheckIn {
         check_in_id: id,
-        monitor_slug: slug(&task.name),
+        monitor_slug: slug,
         status,
         environment: None,
         duration,
         // The scheduler reads its cron expressions in UTC.
-        monitor_config: MonitorSchedule::from_crontab(&task.expression)
+        monitor_config: MonitorSchedule::from_crontab(expression)
             .ok()
             .map(|schedule| MonitorConfig {
                 schedule,
@@ -92,10 +139,6 @@ fn send(mut check_in: MonitorCheckIn) {
     let mut envelope = Envelope::new();
     envelope.add_item(check_in);
     client.send_envelope(envelope);
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// A monitor slug for a task's name: lowercase letters and digits, with a dash for anything else.

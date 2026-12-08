@@ -7,20 +7,32 @@ use sentry::{Hub, SentryFutureExt};
 
 use crate::{SentryConfig, user};
 
-/// Headers that carry credentials or the client's address, sent only when `send_default_pii` is
-/// on.
-const PRIVATE_HEADERS: [&str; 11] = [
-    "authorization",
-    "proxy-authorization",
-    "cookie",
-    "x-csrf-token",
-    "x-xsrf-token",
-    "x-api-key",
+/// Cookies, which are never sent.
+const COOKIES: [&str; 2] = ["cookie", "set-cookie"];
+
+/// Words in the names of headers that carry credentials, such as `Authorization`,
+/// `Proxy-Authorization`, `X-Auth-Token`, `X-CSRF-Token` or `Stripe-Signature`. These headers are
+/// never sent, and neither is a header whose name ends in `key`, such as `X-Api-Key`.
+const CREDENTIAL_WORDS: [&str; 8] = [
+    "auth",
+    "token",
+    "secret",
+    "password",
+    "session",
+    "signature",
+    "csrf",
+    "xsrf",
+];
+
+/// Headers that carry the client's address, sent only when `send_default_pii` is on.
+const ADDRESS_HEADERS: [&str; 7] = [
     "forwarded",
     "x-forwarded-for",
     "x-real-ip",
+    "x-client-ip",
     "cf-connecting-ip",
     "true-client-ip",
+    "fastly-client-ip",
 ];
 
 /// Gives the request a Sentry scope of its own: its events carry the method, the URL without the
@@ -79,11 +91,12 @@ fn describe(request: &Request, pii: bool) -> protocol::Request {
         let Ok(value) = value.to_str() else {
             continue;
         };
-        if !pii && PRIVATE_HEADERS.contains(&name.as_str()) {
+        let name = name.as_str();
+        if carries_credentials(name) || (!pii && ADDRESS_HEADERS.contains(&name)) {
             continue;
         }
         headers
-            .entry(name.as_str().to_owned())
+            .entry(name.to_owned())
             .and_modify(|joined| {
                 joined.push_str(", ");
                 joined.push_str(value);
@@ -99,20 +112,38 @@ fn describe(request: &Request, pii: bool) -> protocol::Request {
     }
 }
 
+/// Whether a header, by its lowercase name, carries a credential.
+fn carries_credentials(name: &str) -> bool {
+    COOKIES.contains(&name)
+        || name.ends_with("key")
+        || CREDENTIAL_WORDS.iter().any(|word| name.contains(word))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const CREDENTIALS: [&str; 9] = [
+        "authorization",
+        "proxy-authorization",
+        "cookie",
+        "set-cookie",
+        "x-csrf-token",
+        "x-xsrf-token",
+        "x-api-key",
+        "x-auth-token",
+        "stripe-signature",
+    ];
+
     fn request() -> Request {
-        Request::from_http(
-            http::Request::get("https://shop.test/orders/7?token=secret")
-                .header("accept", "text/html")
-                .header("authorization", "Bearer secret")
-                .header("cookie", "session=secret")
-                .header("x-forwarded-for", "203.0.113.5")
-                .body(Default::default())
-                .unwrap(),
-        )
+        let mut request = http::Request::get("https://shop.test/orders/7?token=secret")
+            .header("accept", "text/html")
+            .header("x-forwarded-for", "203.0.113.5");
+        for header in CREDENTIALS {
+            request = request.header(header, "secret");
+        }
+
+        Request::from_http(request.body(Default::default()).unwrap())
     }
 
     #[test]
@@ -125,7 +156,8 @@ mod tests {
             "https://shop.test/orders/7"
         );
         assert_eq!(described.headers["accept"], "text/html");
-        for header in ["authorization", "cookie", "x-forwarded-for"] {
+        assert!(!described.headers.contains_key("x-forwarded-for"));
+        for header in CREDENTIALS {
             assert!(!described.headers.contains_key(header), "{header} was sent");
         }
         assert!(described.query_string.is_none());
@@ -134,11 +166,13 @@ mod tests {
     }
 
     #[test]
-    fn pii_lets_credentials_through_but_never_the_query_string() {
+    fn pii_sends_the_clients_address_but_never_credentials() {
         let described = describe(&request(), true);
 
-        assert_eq!(described.headers["authorization"], "Bearer secret");
-        assert_eq!(described.headers["cookie"], "session=secret");
+        assert_eq!(described.headers["x-forwarded-for"], "203.0.113.5");
+        for header in CREDENTIALS {
+            assert!(!described.headers.contains_key(header), "{header} was sent");
+        }
         assert!(described.query_string.is_none());
         assert_eq!(
             described.url.unwrap().as_str(),

@@ -27,13 +27,10 @@ pub struct SentryConfig {
     /// crate starts none: Laravel's own traces go over OTLP.
     #[env(with = traces_sample_rate, default = 0.0)]
     pub traces_sample_rate: f32,
-    /// Whether events may carry personal data: the user's email and IP address, cookies, and the
-    /// `Authorization` and forwarding headers.
+    /// Whether events may carry personal data: the user's email, username and IP address, and the
+    /// headers that carry the client's address. Credentials are never sent.
     #[env("SENTRY_SEND_DEFAULT_PII", default = false)]
     pub send_default_pii: bool,
-    /// Whether scheduled tasks check in with Sentry Crons.
-    #[env("SENTRY_CRONS", default = false)]
-    pub crons: bool,
     /// Where events go instead of Sentry's API, such as a `sentry::test::TestTransport`.
     pub transport: Option<Arc<dyn TransportFactory>>,
     pub(crate) user: Option<UserResolver>,
@@ -68,7 +65,6 @@ impl fmt::Debug for SentryConfig {
             .field("sample_rate", &self.sample_rate)
             .field("traces_sample_rate", &self.traces_sample_rate)
             .field("send_default_pii", &self.send_default_pii)
-            .field("crons", &self.crons)
             .field("transport", &self.transport.is_some())
             .field("user", &self.user.is_some())
             .finish()
@@ -129,7 +125,6 @@ mod tests {
         assert_eq!(config.sample_rate, 1.0);
         assert_eq!(config.traces_sample_rate, 0.0);
         assert!(!config.send_default_pii);
-        assert!(!config.crons);
     }
 
     #[test]

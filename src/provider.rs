@@ -29,11 +29,12 @@ impl ServiceProvider for SentryServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.discover(env!("CARGO_CRATE_NAME"));
 
-        let (options, crons) = {
+        let options = {
             let config = app.config();
-            let sentry = config.section::<SentryConfig>();
 
-            (sentry.client_options(config.app.env.as_str()), sentry.crons)
+            config
+                .section::<SentryConfig>()
+                .client_options(config.app.env.as_str())
         };
         let Some(options) = options else {
             return;
@@ -53,9 +54,7 @@ impl ServiceProvider for SentryServiceProvider {
                 api.append(capture_request);
             });
         app.logging().layer(layer());
-        if crons {
-            crons::listen(app.events());
-        }
+        crons::listen(app.events());
     }
 
     fn boot(&self, app: &Container) -> impl Future<Output = laravel::Result<()>> + Send {

@@ -2,11 +2,12 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use crate::{SentryConfig, text};
 use laravel::auth::Authenticatable;
 use laravel::http::Request;
 use sentry::User;
 use sentry::protocol::IpAddress;
+
+use crate::{SentryConfig, text};
 
 type UserFuture<'a> = Pin<Box<dyn Future<Output = Option<User>> + Send + 'a>>;
 

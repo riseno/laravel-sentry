@@ -10,6 +10,16 @@ Requires Rust 1.99 or newer and `laravel-rust` 0.2.0. Register the provider in `
 })
 ```
 
+To report the panics Laravel doesn't catch as well, install the panic hook first thing in `src/main.rs` (see [Panics](#panics)):
+
+```rust
+fn main() -> ExitCode {
+    laravel_sentry::report_uncaught_panics();
+
+    app::configure().run()
+}
+```
+
 If your application has a database, turn on the `database` feature for query breadcrumbs. To link errors to the traces Laravel exports, turn on `opentelemetry` too (see [Traces](#traces-over-otlp)):
 
 ```toml
@@ -33,7 +43,6 @@ SENTRY_RELEASE=4f9c2e1
 | `SENTRY_SAMPLE_RATE` | `1` | The share of error events that is sent, from 0 to 1 |
 | `SENTRY_TRACES_SAMPLE_RATE` | `0` | The share of transactions you start with the `sentry` crate that is sent. This crate starts none |
 | `SENTRY_SEND_DEFAULT_PII` | `false` | Whether events may carry [personal data](#personal-data) |
-| `SENTRY_CRONS` | `false` | Whether scheduled tasks [check in](#scheduled-tasks) with Sentry Crons |
 
 A DSN or sample rate that doesn't parse stops the application from starting, as any invalid variable does. Without a DSN, the provider only adds `sentry:test`, and logs one warning when the application boots.
 
@@ -53,7 +62,11 @@ The provider registers a reporter with `report_all`, so whatever Laravel's [erro
 
 Expected outcomes, such as a `404` or failed validation, aren't reported, because Laravel doesn't report them. Neither are the types you ignore with `errors.dont_report::<T>()`. An event has the error's message and its causes, and the place where it became a Laravel error, or its whole backtrace with `RUST_BACKTRACE=1`.
 
-A panic Laravel doesn't catch, such as one in a thread you spawn, isn't reported. The `sentry` crate's panic integration would report each caught panic a second time, so it stays off.
+## Panics
+
+Laravel catches the panics of handlers, jobs and scheduled tasks, and its error handler reports them like any other error. For a panic Laravel doesn't catch, such as one in a thread you spawn, call `laravel_sentry::report_uncaught_panics()` at the start of `main`, before `Application::configure()`, as in [the setup](#laravel-sentry). The hook reports the panic as a `fatal` event with its message and place, waits for it to be sent, and then lets the panic print as before.
+
+Each panic is reported once because of the order of the hooks. The application installs Laravel's panic hook as it starts, on top of this one, and Laravel's hook only passes on the panics it isn't about to catch. Installed after the application has started, the hook would see every panic, and report the ones Laravel catches a second time. That is also why the `sentry` crate's own panic integration stays off.
 
 ## Requests
 
@@ -62,7 +75,7 @@ The `capture_request` middleware, which the provider adds to the `web` and `api`
 - the method and the URL, without the query string
 - the route's pattern as the transaction (`GET /orders/{order}`), and its handler as the `route` tag
 - the request ID as the `request_id` tag, the one in the `X-Request-Id` header
-- the headers, without credentials or the client's address unless [personal data](#personal-data) is on
+- the headers, without [credentials](#personal-data), and without the client's address unless personal data is on
 - [the signed-in user](#the-user)
 
 The body is never sent. For a route outside the groups, add the middleware yourself with `.middleware(laravel_sentry::capture_request)`.
@@ -89,9 +102,9 @@ The ID is the user's `auth_id` unless the closure sets one. The user is looked u
 
 ## Personal data
 
-With `SENTRY_SEND_DEFAULT_PII` off, which is the default, an event's user is only their ID, and these headers are left out: `Authorization`, `Proxy-Authorization`, `Cookie`, `X-CSRF-Token`, `X-XSRF-Token`, `X-Api-Key`, and the client's address in `Forwarded`, `X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP` and `True-Client-IP`.
+Credentials are never sent, whatever `SENTRY_SEND_DEFAULT_PII` says. That is `Cookie` and `Set-Cookie`, every header whose name contains `auth`, `token`, `secret`, `password`, `session`, `signature`, `csrf` or `xsrf`, such as `Authorization`, `Proxy-Authorization`, `X-Auth-Token`, `X-CSRF-Token`, `X-XSRF-Token` and `Stripe-Signature`, and every header whose name ends in `key`, such as `X-Api-Key`. The query string and the body are never sent either.
 
-With it on, the user also has the email and username your closure gives, and the client's IP address, and those headers are sent. The query string and the body are never sent either way.
+`SENTRY_SEND_DEFAULT_PII` only decides the email, the username and the IP address. With it off, which is the default, an event's user is only their ID, and the headers that carry the client's address are left out: `Forwarded`, `X-Forwarded-For`, `X-Real-IP`, `X-Client-IP`, `CF-Connecting-IP`, `True-Client-IP` and `Fastly-Client-IP`. With it on, the user also has the email and username your closure gives and the client's IP address, and those headers are sent.
 
 Breadcrumbs carry your log lines as you wrote them, so keep secrets out of log messages and fields, as you would for your logs.
 
@@ -106,9 +119,23 @@ Messages you log at `error` are breadcrumbs, not events. To report an error, pas
 
 ## Scheduled tasks
 
-With `SENTRY_CRONS=true`, each scheduled task checks in with [Sentry Crons](https://docs.sentry.io/product/crons/): `in_progress` as it starts, then `ok` or `error` when it finishes, with its duration. The first check-in creates the monitor, with the task's cron expression in UTC, as the scheduler reads it. The monitor's slug is the task's name in lowercase with dashes, so give tasks a name with `.name("prune-users")` to keep slugs short and stable. A task that is skipped doesn't check in.
+A task you mark with `sentry_monitor` checks in with [Sentry Crons](https://docs.sentry.io/product/crons/), as `->sentryMonitor()` does in PHP:
 
-Crons is off by default because each monitor counts against your Sentry plan. The `sentry` crate has no check-in API, so the crate sends `MonitorCheckIn` envelope items itself.
+```rust
+use laravel_sentry::SentryMonitor;
+
+.with_schedule(|schedule, _| {
+    schedule.command("reports:send").daily().sentry_monitor();
+    schedule
+        .call(prune_users)
+        .hourly()
+        .sentry_monitor_as("prune-users");
+})
+```
+
+Each run checks in `in_progress` as it starts, then `ok` or `error` when it finishes, with its duration. The first check-in creates the monitor, with the task's cron expression in UTC, as the scheduler reads it. `sentry_monitor` makes the slug from the task's name, in lowercase with dashes, and `sentry_monitor_as` sets it. Tasks you don't mark don't check in, since each monitor counts against your Sentry plan, and neither does a run that is skipped.
+
+`sentry_monitor` marks each run with a `when` predicate that is always `true`. The `sentry` crate has no check-in API, so the crate sends `MonitorCheckIn` envelope items itself.
 
 ## Traces over OTLP
 
@@ -179,7 +206,7 @@ let _logging = tracing::subscriber::set_default(
 );
 ```
 
-This crate's own tests do the same: `tests/app.rs` covers requests, panics, personal data, ignored errors, Crons, `sentry:test` and an application without a DSN, and `tests/logging.rs` covers failed jobs and breadcrumbs. Nothing in them reaches the network.
+This crate's own tests do the same: `tests/app.rs` covers requests, personal data and credentials, ignored errors, Crons, `sentry:test` and an application without a DSN, `tests/logging.rs` covers failed jobs and breadcrumbs, and `tests/panics.rs` covers the panic hook. Nothing in them reaches the network.
 
 ## License
 
