@@ -125,10 +125,13 @@ A task you mark with `sentry_monitor` checks in with [Sentry Crons](https://docs
 use laravel_sentry::SentryMonitor;
 
 .with_schedule(|schedule, _| {
-    schedule.command("reports:send").daily().sentry_monitor();
+    schedule
+        .command("reports:send")
+        .every_minute()
+        .sentry_monitor();
     schedule
         .call(prune_users)
-        .hourly()
+        .every_minute()
         .sentry_monitor_as("prune-users");
 })
 ```
@@ -207,6 +210,8 @@ let _logging = tracing::subscriber::set_default(
 ```
 
 This crate's own tests do the same: `tests/app.rs` covers requests, personal data and credentials, ignored errors, Crons, `sentry:test` and an application without a DSN, `tests/logging.rs` covers failed jobs and breadcrumbs, and `tests/panics.rs` covers the panic hook. Nothing in them reaches the network.
+
+`examples/sentry-demo` is a small app with this README's setup code in it, and CI builds it. Its home page makes it report each case above, and [docs/manual-test.md](docs/manual-test.md) walks through watching them arrive in a real Sentry project.
 
 ## License
 

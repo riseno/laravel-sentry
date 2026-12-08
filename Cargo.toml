@@ -28,8 +28,12 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 
 [dev-dependencies]
-# The queue tests run a real worker, which needs a database.
+# The queue tests run a real worker, and the example app keeps its users and jobs, in SQLite.
 laravel = { package = "laravel-rust", version = "=0.2.0", default-features = false, features = ["database-sqlite"] }
 sentry = { version = "0.49", default-features = false, features = ["test"] }
 http = "1"
 thiserror = "2"
+
+[[example]]
+name = "sentry-demo"
+required-features = ["database", "opentelemetry"]

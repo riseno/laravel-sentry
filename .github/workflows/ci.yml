@@ -2,8 +2,10 @@ name: CI
 
 on:
   push:
+    # Tags run the same checks through release.yml.
     branches: ['**']
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
