@@ -2,7 +2,15 @@
 
 [Sentry](https://sentry.io) error reporting for [Laravel Rust](https://laravel.com/rust), the counterpart of [sentry/sentry-laravel](https://github.com/getsentry/sentry-laravel) for PHP. The [logging guide](https://laravel.com/rust/docs/logging#sentry) shows how to wire the `sentry` crate in by hand. This crate does that in one service provider, and adds the request, the signed-in user, failed jobs, breadcrumbs, Crons check-ins and a `sentry:test` command.
 
-Requires Rust 1.99 or newer and `laravel-rust` 0.2.0. Register the provider in `src/app.rs`:
+Requires Rust 1.99 or newer and `laravel-rust` 0.3.0:
+
+```toml
+laravel-sentry = "0.2"
+```
+
+For `laravel-rust` 0.2, use `laravel-sentry = "0.1"`.
+
+Register the provider in `src/app.rs`:
 
 ```rust
 .with_providers(|providers| {
@@ -23,7 +31,7 @@ fn main() -> ExitCode {
 If your application has a database, turn on the `database` feature for query breadcrumbs. To link errors to the traces Laravel exports, turn on `opentelemetry` too (see [Traces](#traces-over-otlp)):
 
 ```toml
-laravel-sentry = { version = "0.1", features = ["database", "opentelemetry"] }
+laravel-sentry = { version = "0.2", features = ["database", "opentelemetry"] }
 ```
 
 ## Configuration

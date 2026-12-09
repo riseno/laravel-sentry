@@ -1,6 +1,6 @@
 [package]
 name = "laravel-sentry"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Sentry error reporting for Laravel Rust."
@@ -24,7 +24,7 @@ database = ["laravel/database"]
 opentelemetry = ["laravel/opentelemetry", "dep:opentelemetry"]
 
 [dependencies]
-laravel = { package = "laravel-rust", version = "=0.2.0", default-features = false }
+laravel = { package = "laravel-rust", version = "=0.3.0", default-features = false }
 sentry = { version = "0.49", default-features = false, features = ["backtrace", "contexts", "reqwest", "rustls-no-provider", "tracing"] }
 # The rest are already in laravel-rust's dependency tree.
 opentelemetry = { version = "0.33", default-features = false, features = ["trace"], optional = true }
@@ -34,7 +34,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["r
 
 [dev-dependencies]
 # The queue tests run a real worker, and the example app keeps its users and jobs, in SQLite.
-laravel = { package = "laravel-rust", version = "=0.2.0", default-features = false, features = ["database-sqlite"] }
+laravel = { package = "laravel-rust", version = "=0.3.0", default-features = false, features = ["database-sqlite"] }
 sentry = { version = "0.49", default-features = false, features = ["test"] }
 http = "1"
 thiserror = "2"

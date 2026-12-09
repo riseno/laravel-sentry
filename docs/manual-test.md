@@ -96,7 +96,7 @@ Set it back to `false` afterwards.
 | The app doesn't start, and the error names `SENTRY_DSN` | The DSN doesn't parse. Copy it again from **Client Keys (DSN)**. |
 | `sentry:test` says the event couldn't be sent within 10 seconds | This machine can't reach Sentry's ingest host. |
 | **Log in as the demo user** answers `404` | The database has no demo user. Run `migrate --seed`. |
-| A button answers `419` | The page's form token is out of date, as after a login or a restart. Reload the page. |
+| A button answers `403` | The page's form token is out of date, as after a login or a restart. Reload the page. |
 | The worker never runs the job, or no check-ins arrive | `queue:work` or `schedule:work` isn't running, or reads another `.env`: start it in `examples/sentry-demo`. |
 | A monitor never appears under **Crons** | Each monitor counts against your plan. Check that it has room for two. |
 | The event has a trace ID but no trace to show | The `OTEL_*` values are blank or wrong. The server logs the export's errors. |
