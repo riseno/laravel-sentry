@@ -6,7 +6,7 @@ use laravel::config::{Env, Section};
 use sentry::types::Dsn;
 use sentry::{ClientOptions, EventSamplingStrategy, TracesSamplingStrategy, TransportFactory};
 
-use crate::user::UserResolver;
+use crate::http::user::UserResolver;
 
 /// The DSN, the release, the sample rates, and what may be sent.
 ///

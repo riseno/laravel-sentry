@@ -5,7 +5,8 @@ use laravel::http::{Next, Request, Response, middleware};
 use sentry::protocol::{self, Url};
 use sentry::{Hub, SentryFutureExt};
 
-use crate::{SentryConfig, user};
+use crate::SentryConfig;
+use crate::http::user;
 
 /// Cookies, which are never sent.
 const COOKIES: [&str; 2] = ["cookie", "set-cookie"];

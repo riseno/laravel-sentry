@@ -3,7 +3,7 @@ use std::sync::Once;
 
 use sentry::Hub;
 
-use crate::report;
+use crate::errors::report;
 
 /// Reports the panics Laravel doesn't catch, such as one in a thread you spawn, to Sentry.
 ///

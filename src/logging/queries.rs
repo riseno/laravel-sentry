@@ -6,7 +6,7 @@ use sentry::{Breadcrumb, Hub};
 /// Adds a query to the current scope's breadcrumbs: its SQL as sent, with placeholders, and never
 /// the values bound to it. Laravel's own bookkeeping queries are left out.
 pub(crate) fn record(query: &QueryInfo) {
-    if crate::layer::in_bookkeeping() {
+    if crate::logging::layer::in_bookkeeping() {
         return;
     }
     let data = BTreeMap::from([

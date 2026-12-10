@@ -8,26 +8,21 @@
 //! [`report_uncaught_panics`] reports the panics Laravel doesn't catch. `sentry:test` sends a test
 //! event. Traces stay with Laravel's OTLP exporter, which Sentry accepts.
 
-mod command;
 mod config;
-mod crons;
-mod layer;
-mod panics;
+mod console;
+mod errors;
+mod http;
+mod logging;
 mod provider;
-#[cfg(feature = "database")]
-mod queries;
-mod report;
-mod request;
 #[cfg(feature = "opentelemetry")]
 mod traces;
-mod user;
 
 pub use config::SentryConfig;
-pub use crons::SentryMonitor;
-pub use layer::layer;
-pub use panics::report_uncaught_panics;
+pub use console::crons::SentryMonitor;
+pub use errors::panics::report_uncaught_panics;
+pub use http::request::capture_request;
+pub use logging::layer::layer;
 pub use provider::SentryServiceProvider;
-pub use request::capture_request;
 
 /// A JSON value as Sentry shows it in a tag or an ID: a string without its quotes.
 fn text(value: &serde_json::Value) -> String {

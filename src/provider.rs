@@ -2,7 +2,9 @@ use laravel::config::{Config, Env};
 use laravel::container::{Container, Registrar};
 use laravel::foundation::ServiceProvider;
 
-use crate::{SentryConfig, capture_request, crons, layer, report};
+use crate::console::crons;
+use crate::errors::report;
+use crate::{SentryConfig, capture_request, layer};
 
 /// Starts Sentry from [`SentryConfig`] and reports your application's errors to it.
 ///
@@ -67,7 +69,7 @@ impl ServiceProvider for SentryServiceProvider {
             // Laravel calls the listener inside the query's span, so the query lands in the scope
             // of the request or job that ran it.
             #[cfg(feature = "database")]
-            laravel::db::listen(crate::queries::record);
+            laravel::db::listen(crate::logging::queries::record);
         }
 
         std::future::ready(Ok(()))
