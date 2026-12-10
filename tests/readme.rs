@@ -2,14 +2,18 @@
 
 /// CI builds the example app, so the setup code the README tells developers to copy compiles. Each
 /// paragraph of a block is in the example as it is, and its `use` lines are among the example's
-/// imports. The code under Testing goes in tests, which the example doesn't have.
+/// imports. At a glance sums calls up a line each, and the code under Testing goes in tests, which
+/// the example doesn't have.
 #[test]
 fn the_readme_setup_code_is_the_example_apps() {
     let example: Vec<&str> = include_str!("../examples/sentry-demo/main.rs")
         .lines()
         .map(str::trim)
         .collect();
-    let (setup, _) = include_str!("../README.md")
+    let (_, setup) = include_str!("../README.md")
+        .split_once("\n## Contents")
+        .expect("the README has a Contents section after At a glance");
+    let (setup, _) = setup
         .split_once("\n## Testing")
         .expect("the README has a Testing section");
 
