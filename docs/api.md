@@ -56,7 +56,7 @@ Everything Laravel's error handler reports. It doesn't report expected outcomes,
 
 | Source | Level | What the event has |
 | --- | --- | --- |
-| An error that fails a request with a `5xx` | `error` | The error's type and message, its causes, innermost first, and the place it became a Laravel error, or the backtrace with `RUST_BACKTRACE=1`. The request's scope |
+| An error that fails a request with a `5xx` | `error` | The error's type and message, its causes, innermost first, and the place it became a Laravel error, or the backtrace with `RUST_BACKTRACE=1`, or the stack frames Laravel captured (`APP_DEBUG=true` or `Errors::capture_backtraces(true)`). The request's scope |
 | A panic that Laravel catches, in a handler, job or scheduled task | `fatal` | An exception of type `panic`, unhandled, with the panic's message and place |
 | A queued job that fails for good | `error` | The job's scope. Attempts that will be retried aren't reported |
 | A scheduled task, command or tick that fails | `error` | Its scope |

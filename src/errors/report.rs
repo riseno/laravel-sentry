@@ -45,15 +45,31 @@ fn event(error: &laravel::Error) -> Event<'static> {
     }
 }
 
-/// The error's backtrace when `RUST_BACKTRACE` asked for one, or else the place where it became a
-/// Laravel error.
+/// The error's backtrace when `RUST_BACKTRACE` asked for one, or else its frames (the whole stack
+/// when Laravel captured it, otherwise the place where it became a Laravel error).
 fn stacktrace(error: &laravel::Error) -> Option<Stacktrace> {
     if let Some(backtrace) = error.backtrace() {
         return sentry::integrations::backtrace::parse_stacktrace(&backtrace.to_string());
     }
-    let location = error.location()?;
+    let mut frames: Vec<_> = error
+        .frames()
+        .into_iter()
+        .map(|frame| Frame {
+            function: frame.function,
+            filename: frame.file,
+            lineno: frame.line.map(Into::into),
+            colno: frame.column.map(Into::into),
+            in_app: Some(frame.in_app),
+            ..Frame::default()
+        })
+        .collect();
+    // Laravel lists the most recent call first; Sentry wants it last.
+    frames.reverse();
 
-    Some(at(location.file(), location.line(), location.column()))
+    (!frames.is_empty()).then(|| Stacktrace {
+        frames,
+        ..Stacktrace::default()
+    })
 }
 
 /// A panic Laravel caught, from its message: `panic at src/reports.rs:42:9: the disk is full`.

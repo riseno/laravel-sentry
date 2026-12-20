@@ -8,12 +8,12 @@ The [logging guide](https://laravel.com/rust/docs/logging#sentry) wires the `sen
 
 ## Requirements
 
-Rust 1.99 or newer and `laravel-rust` 0.3.0. For `laravel-rust` 0.2, use `laravel-sentry = "0.1"`.
+Rust 1.99 or newer and `laravel-rust` 0.4.0. For `laravel-rust` 0.3, use `laravel-sentry = "0.2"`; for 0.2, use `"0.1"`.
 
 ## Install
 
 ```toml
-laravel-sentry = "0.2"
+laravel-sentry = "0.3"
 ```
 
 ## At a glance
@@ -88,7 +88,7 @@ fn main() -> ExitCode {
 }
 ```
 
-- Turn on `database` for query breadcrumbs if the app has a database, and `opentelemetry` to [link errors to traces](#linking-errors-to-traces): `laravel-sentry = { version = "0.2", features = ["database", "opentelemetry"] }`.
+- Turn on `database` for query breadcrumbs if the app has a database, and `opentelemetry` to [link errors to traces](#linking-errors-to-traces): `laravel-sentry = { version = "0.3", features = ["database", "opentelemetry"] }`.
 - Run `laravel sentry:test` after deploying. It sends a test event, waits for it to leave, and prints its event ID.
 - `APP_ENV` is the environment. The sample rates and the other variables are in [the configuration table](docs/api.md#configuration). A DSN or rate that doesn't parse stops the app from starting.
 - `SentryConfig` is a [configuration section](https://laravel.com/rust/docs/configuration), so `with_config` can change any of it. [The user](#adding-the-signed-in-user) and `transport` can only be set there.
@@ -109,7 +109,7 @@ Whatever Laravel's [error handler](https://laravel.com/rust/docs/errors) reports
 | A thread you spawn panics | A `fatal` event, with `report_uncaught_panics` |
 
 - Expected outcomes, such as a `404` or failed validation, aren't reported, because Laravel doesn't report them. Neither are the types you ignore with `errors.dont_report::<T>()`.
-- An event has the error's message, its causes, and the place where it became a Laravel error, or its whole backtrace with `RUST_BACKTRACE=1`.
+- An event has the error's message, its causes, and the place where it became a Laravel error, or its whole backtrace with `RUST_BACKTRACE=1`. With `APP_DEBUG=true`, or `Errors::capture_backtraces(true)`, it has the stack frames Laravel captured for the `5xx` errors and panics instead.
 - Lines you log at `error` are breadcrumbs, not events. To report an error, pass it to `laravel::report`.
 - Each panic is reported once. Laravel installs its panic hook on top of this crate's as the app starts, and passes on only the panics it isn't about to catch. That is why `report_uncaught_panics` runs before `Application::configure()`, and why the `sentry` crate's own panic integration stays off.
 
