@@ -15,7 +15,7 @@ exclude = [".env", "*.sqlite*"]
 
 [package.metadata.docs.rs]
 # `database` needs a driver to build.
-features = ["database", "opentelemetry", "laravel/database-sqlite"]
+features = ["database", "opentelemetry", "sanctum", "laravel/database-sqlite"]
 
 [features]
 # Query breadcrumbs. Laravel doesn't build `database` without a driver, so turn it on in an
@@ -23,10 +23,14 @@ features = ["database", "opentelemetry", "laravel/database-sqlite"]
 database = ["laravel/database"]
 # Links errors to the traces Laravel exports over OTLP.
 opentelemetry = ["laravel/opentelemetry", "dep:opentelemetry"]
+# The user ID on the events of requests that a laravel-sanctum token authenticates. Sanctum turns
+# on Laravel's `database`, which needs a driver, as above.
+sanctum = ["dep:laravel-sanctum"]
 
 [dependencies]
 laravel = { package = "laravel-rust", version = "=0.4.0", default-features = false }
 sentry = { version = "0.49", default-features = false, features = ["backtrace", "contexts", "reqwest", "rustls-no-provider", "tracing"] }
+laravel-sanctum = { version = "0.4.1", optional = true }
 # The rest are already in laravel-rust's dependency tree.
 opentelemetry = { version = "0.33", default-features = false, features = ["trace"], optional = true }
 serde_json = "1"
@@ -39,6 +43,10 @@ laravel = { package = "laravel-rust", version = "=0.4.0", default-features = fal
 sentry = { version = "0.49", default-features = false, features = ["test"] }
 http = "1"
 thiserror = "2"
+
+[[test]]
+name = "sanctum"
+required-features = ["sanctum"]
 
 [[example]]
 name = "sentry-demo"

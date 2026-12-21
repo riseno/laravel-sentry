@@ -3,6 +3,7 @@
 #![allow(dead_code, reason = "each test file uses some of these")]
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use laravel::foundation::ApplicationBuilder;
 use laravel::testing::prelude::*;
@@ -25,6 +26,18 @@ pub fn configure(transport: &Arc<TestTransport>) -> ApplicationBuilder {
         .with_config(move |config, _| {
             config.section_mut::<SentryConfig>().transport = Some(Arc::new(transport));
         })
+}
+
+/// A SQLite database file that no other test of this run uses.
+pub fn database_url() -> String {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    format!(
+        "sqlite://{}/{}-{}.sqlite?mode=rwc",
+        env!("CARGO_TARGET_TMPDIR"),
+        env!("CARGO_CRATE_NAME"),
+        NEXT.fetch_add(1, Ordering::SeqCst)
+    )
 }
 
 /// The one event a test expects.

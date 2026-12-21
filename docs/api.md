@@ -16,11 +16,11 @@ Every public item is at the crate root, as `laravel_sentry::Name`. The [README](
 
 | Item | What it does |
 | --- | --- |
-| `SentryServiceProvider` | In `register`: starts the client from `SentryConfig`, reports what the error handler reports with `report_all`, appends `capture_request` to the `web` and `api` groups, adds `layer()` to the logging, and sends the Crons check-ins. In `boot`, with a DSN and `database`: records the queries. Without a DSN it only adds `sentry:test`, and logs a warning at boot |
+| `SentryServiceProvider` | In `register`: starts the client from `SentryConfig`, reports what the error handler reports with `report_all`, appends `capture_request` to the `web` and `api` groups, adds `layer()` to the logging, and sends the Crons check-ins. With `sanctum`, listens for Sanctum's `TokenAuthenticated` at dispatch. In `boot`, with a DSN and `database`: records the queries. Without a DSN it only adds `sentry:test`, and logs a warning at boot |
 | `SentryConfig` | The configuration section. Its fields are under [Configuration](#configuration) |
 | `SentryConfig::user_from::<U>(map: impl Fn(&U) -> sentry::User)` | Puts the signed-in `U: Authenticatable` on each request's events. The ID is `auth_id` unless `map` sets one |
 | `SentryMonitor` | Implemented for `laravel::schedule::Task`. `sentry_monitor()` checks the task in under a slug made from its name, and `sentry_monitor_as(slug)` under `slug` |
-| `capture_request` | Middleware that gives a request its own scope, as under [Scopes and tags](#scopes-and-tags). For routes outside `web` and `api` |
+| `capture_request` | Middleware that gives a request its own scope, as under [Scopes and tags](#scopes-and-tags). For routes outside `web` and `api`. With `sanctum`, its events carry the ID of the user a Sanctum token authenticated, wherever the guard is in the middleware |
 | `layer()` | The `tracing` layer that gives each job, scheduled task, command and tick its own scope, and turns log lines into breadcrumbs. For a subscriber of your own, as in a test |
 | `report_uncaught_panics()` | Installs a panic hook that reports, as a `fatal` event, each panic Laravel doesn't catch. Call it first in `main`. A second call does nothing |
 
@@ -49,6 +49,7 @@ None is on by default.
 | --- | --- |
 | `database` | Query breadcrumbs, from `db::listen`. It turns on `laravel-rust`'s `database`, which needs one of its driver features, such as `database-postgres` |
 | `opentelemetry` | The trace and span ID of the current OpenTelemetry span on every event, so Sentry shows the event on the trace Laravel exports. It turns on `laravel-rust`'s `opentelemetry` |
+| `sanctum` | The user ID on the events of a request that a [laravel-sanctum](https://crates.io/crates/laravel-sanctum) 0.4 token authenticates, from the token's `tokenable_id`, without `user_from`. It adds laravel-sanctum, which turns on `laravel-rust`'s `database`, so it needs a driver feature too |
 
 ## What is reported
 
@@ -92,7 +93,7 @@ The log lines and queries of Laravel's own bookkeeping, such as a worker reservi
 
 | | Without `SENTRY_SEND_DEFAULT_PII` | With it |
 | --- | --- | --- |
-| The user | The ID | The ID, the email and username from `user_from`, and the IP address. A guest is their IP address |
+| The user | The ID | The ID, the email and username from `user_from`, and the IP address. A guest is their IP address. A Sanctum token's user is the ID and the IP address |
 | Address headers: `Forwarded`, `X-Forwarded-For`, `X-Real-IP`, `X-Client-IP`, `CF-Connecting-IP`, `True-Client-IP`, `Fastly-Client-IP` | Left out | Sent |
 | Credentials: `Cookie`, `Set-Cookie`, headers whose name contains `auth`, `token`, `secret`, `password`, `session`, `signature`, `csrf` or `xsrf`, and headers whose name ends in `key` | Left out | Left out |
 | The query string and the body | Left out | Left out |

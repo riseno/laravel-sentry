@@ -88,7 +88,7 @@ fn main() -> ExitCode {
 }
 ```
 
-- Turn on `database` for query breadcrumbs if the app has a database, and `opentelemetry` to [link errors to traces](#linking-errors-to-traces): `laravel-sentry = { version = "0.3", features = ["database", "opentelemetry"] }`.
+- Turn on `database` for query breadcrumbs if the app has a database, `opentelemetry` to [link errors to traces](#linking-errors-to-traces), and `sanctum` if [laravel-sanctum](https://crates.io/crates/laravel-sanctum) tokens sign users in: `laravel-sentry = { version = "0.3", features = ["database", "opentelemetry", "sanctum"] }`.
 - Run `laravel sentry:test` after deploying. It sends a test event, waits for it to leave, and prints its event ID.
 - `APP_ENV` is the environment. The sample rates and the other variables are in [the configuration table](docs/api.md#configuration). A DSN or rate that doesn't parse stops the app from starting.
 - `SentryConfig` is a [configuration section](https://laravel.com/rust/docs/configuration), so `with_config` can change any of it. [The user](#adding-the-signed-in-user) and `transport` can only be set there.
@@ -133,6 +133,7 @@ use laravel_sentry::SentryConfig;
 
 - The ID is the user's `auth_id` unless the closure sets one. The email and username are only sent with [personal data](#keeping-personal-data-out) on.
 - The user is looked up as `request.user::<User>()` looks them up, once per request, and a handler that loads the user shares the lookup.
+- With the `sanctum` feature, a request that a laravel-sanctum token authenticates carries the token's user ID, even without `user_from`, whichever middleware runs first. Sanctum's guard runs in route middleware, after the lookup, so the ID comes from Sanctum's `TokenAuthenticated` event, as in sentry-laravel. The event has the token, not the user, so `user_from`'s email and username aren't added for these requests.
 
 ## Capturing requests
 
@@ -266,14 +267,14 @@ let _logging = tracing::subscriber::set_default(
 
 ## Limits
 
-- Routes that sign the user in only with their own guard, `Authenticate::via`, don't put the user on events. The guard runs after the group middleware, so the user is only known from the session.
+- Routes that sign the user in only with their own guard, `Authenticate::via`, don't put the user on events. The guard runs after the group middleware and fires no event, so the user is only known from the session. laravel-sanctum's guard is the exception, with the `sanctum` feature: its tokens put the user's ID on events.
 - `laravel-rust` doesn't make `auth::user_id` public, so the user needs `user_from` and your user type.
 - Panics Laravel doesn't catch are only reported when `report_uncaught_panics()` runs first in `main`. A panic before the app has started Sentry isn't sent anywhere.
 - The crate starts no Sentry transactions. Performance data goes over Laravel's OTLP export.
 
 ## Testing the crate
 
-`tests/app.rs` covers requests, personal data and credentials, ignored errors, Crons, `sentry:test` and an app without a DSN. `tests/logging.rs` covers failed jobs and breadcrumbs, and `tests/panics.rs` the panic hook. Nothing in them reaches the network.
+`tests/app.rs` covers requests, personal data and credentials, ignored errors, Crons, `sentry:test` and an app without a DSN. `tests/logging.rs` covers failed jobs and breadcrumbs, `tests/panics.rs` the panic hook, and `tests/sanctum.rs` (`--features sanctum`) the users of Sanctum tokens and the session. Nothing in them reaches the network.
 
 `examples/sentry-demo` is a small app with this README's setup code in it, which `tests/readme.rs` checks and CI builds. Its home page makes it report each case above, and [docs/manual-test.md](docs/manual-test.md) walks through watching them arrive in a real Sentry project.
 

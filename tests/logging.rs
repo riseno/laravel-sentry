@@ -6,14 +6,13 @@
 mod common;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use laravel::foundation::ApplicationBuilder;
 use laravel::queue::{Queueable, job};
 use laravel::testing::prelude::*;
 use sentry::test::TestTransport;
 
-use common::{follow_logging, only};
+use common::{database_url, follow_logging, only};
 
 laravel::db::migrations!(fn migrations = "tests/app/database/migrations");
 
@@ -62,17 +61,6 @@ async fn count() -> laravel::Result<&'static str> {
         .await?;
 
     Err(Declined("after counting").into())
-}
-
-/// A database file that no other test of this run uses.
-fn database_url() -> String {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-    format!(
-        "sqlite://{}/sentry-{}.sqlite?mode=rwc",
-        env!("CARGO_TARGET_TMPDIR"),
-        NEXT.fetch_add(1, Ordering::SeqCst)
-    )
 }
 
 fn configure(transport: &Arc<TestTransport>) -> ApplicationBuilder {

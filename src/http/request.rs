@@ -38,7 +38,8 @@ const ADDRESS_HEADERS: [&str; 7] = [
 
 /// Gives the request a Sentry scope of its own: its events carry the method, the URL without the
 /// query string, the route, the request ID, the headers and the signed-in user. The body is never
-/// sent.
+/// sent. With the `sanctum` feature, a request that a laravel-sanctum token authenticates carries
+/// the token's user ID, whichever middleware runs first.
 ///
 /// [`SentryServiceProvider`](crate::SentryServiceProvider) adds it to the `web` and `api` groups,
 /// where the route and the session are known. Add it to routes outside them yourself:
@@ -62,6 +63,8 @@ pub async fn capture_request(request: Request, next: Next) -> Response {
         .and_then(|config| config.user.clone());
     let user = user::of(&request, resolver.as_ref(), pii).await;
     let described = describe(&request, pii);
+    #[cfg(feature = "sanctum")]
+    let token_user = crate::http::sanctum::token_user().await;
 
     let hub = Arc::new(Hub::new_from_top(parent));
     hub.configure_scope(|scope| {
@@ -78,6 +81,11 @@ pub async fn capture_request(request: Request, next: Next) -> Response {
         scope.set_user(user);
         scope.add_event_processor(move |mut event| {
             event.request.get_or_insert_with(|| described.clone());
+            #[cfg(feature = "sanctum")]
+            if let Some(id) = token_user.get() {
+                let user = event.user.get_or_insert_with(Default::default);
+                user.id.get_or_insert_with(|| id.clone());
+            }
             Some(event)
         });
     });

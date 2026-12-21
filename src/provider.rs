@@ -57,6 +57,11 @@ impl ServiceProvider for SentryServiceProvider {
             });
         app.logging().layer(layer());
         crons::listen(app.events());
+        // At dispatch, so a transaction around the request doesn't hold the ID back until it
+        // commits, or drop it when it rolls back.
+        #[cfg(feature = "sanctum")]
+        app.events()
+            .listen_at_dispatch(crate::http::sanctum::authenticated);
     }
 
     fn boot(&self, app: &Container) -> impl Future<Output = laravel::Result<()>> + Send {
