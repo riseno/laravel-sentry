@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
+
+Released on 2026-12-21.
 
 - New `sanctum` feature: the events of a request that a laravel-sanctum 0.4 token authenticates now carry the user's ID, where they had no user. Sanctum's guard runs in route middleware, after `capture_request` has looked the user up, so the crate listens for Sanctum's `TokenAuthenticated` (at dispatch, so a transaction around the request doesn't hold it back), and the request's events read the ID as they are captured, wherever the guard is in the middleware.
 - Only the ID, by default: Sanctum's event carries the token, not the user, so `user_from`'s email and username aren't added for these requests. With `SENTRY_SEND_DEFAULT_PII` the IP address is, as for any request. Other `Authenticate::via` guards still put no user on events.
