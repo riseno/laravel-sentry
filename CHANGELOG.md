@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+Released on 2026-12-27.
+
+- Supports `laravel-rust` 0.5.0, which it now requires. For `laravel-rust` 0.4, stay on 0.3.
+- The `sanctum` feature now requires laravel-sanctum 0.6, whose `HasApiTokens` needs a `type Token`. Set it to `PersonalAccessToken` to keep your users' IDs on events: the crate listens for Sanctum's `TokenAuthenticated` of that model only, so a token model of your own puts no user on events.
+- No other changes to the crate's API: 0.5.0's breaking changes don't touch it.
+
 ## 0.3.1
 
 Released on 2026-12-21.

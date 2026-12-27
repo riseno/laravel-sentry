@@ -49,7 +49,7 @@ None is on by default.
 | --- | --- |
 | `database` | Query breadcrumbs, from `db::listen`. It turns on `laravel-rust`'s `database`, which needs one of its driver features, such as `database-postgres` |
 | `opentelemetry` | The trace and span ID of the current OpenTelemetry span on every event, so Sentry shows the event on the trace Laravel exports. It turns on `laravel-rust`'s `opentelemetry` |
-| `sanctum` | The user ID on the events of a request that a [laravel-sanctum](https://crates.io/crates/laravel-sanctum) 0.4 token authenticates, from the token's `tokenable_id`, without `user_from`. It adds laravel-sanctum, which turns on `laravel-rust`'s `database`, so it needs a driver feature too |
+| `sanctum` | The user ID on the events of a request that a [laravel-sanctum](https://crates.io/crates/laravel-sanctum) 0.6 token authenticates, from the token's `tokenable_id`, without `user_from`. The token must be Sanctum's `PersonalAccessToken`, not a model of your own. It adds laravel-sanctum, which turns on `laravel-rust`'s `database`, so it needs a driver feature too |
 
 ## What is reported
 

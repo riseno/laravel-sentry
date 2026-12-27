@@ -15,7 +15,7 @@ use laravel::model::{self, model};
 use laravel::prelude::*;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
-use laravel_sanctum::{HasApiTokens, SanctumServiceProvider, authenticate};
+use laravel_sanctum::{HasApiTokens, PersonalAccessToken, SanctumServiceProvider, authenticate};
 use laravel_sentry::{SentryConfig, capture_request};
 use sentry::protocol::IpAddress;
 use sentry::test::TestTransport;
@@ -44,7 +44,9 @@ pub struct User {
     pub updated_at: Option<Timestamp>,
 }
 
-impl HasApiTokens for User {}
+impl HasApiTokens for User {
+    type Token = PersonalAccessToken;
+}
 
 async fn pay() -> laravel::Result<&'static str> {
     Err(Declined.into())
