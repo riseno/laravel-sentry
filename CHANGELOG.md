@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+Released on 2026-12-30.
+
+- Supports `laravel-rust` 0.7.0, which it now requires. For `laravel-rust` 0.5, stay on 0.4.
+- The `sanctum` feature now requires laravel-sanctum 0.7. Laravel Rust's `Authenticatable` has a `token_can` of its own, so check abilities with `HasApiTokens::token_can(&user, ..)`.
+- No other changes to the crate's API: 0.6.0's and 0.7.0's breaking changes don't touch it.
+
 ## 0.4.0
 
 Released on 2026-12-27.

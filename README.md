@@ -8,12 +8,12 @@ The [logging guide](https://laravel.com/rust/docs/logging#sentry) wires the `sen
 
 ## Requirements
 
-Rust 1.99 or newer and `laravel-rust` 0.5.0. For `laravel-rust` 0.4, use `laravel-sentry = "0.3"`; for 0.3, use `"0.2"`; for 0.2, use `"0.1"`.
+Rust 1.99 or newer and `laravel-rust` 0.7.0. The previous minor is for `laravel-rust` 0.5: use `laravel-sentry = "0.4"`. For 0.4, use `"0.3"`; for 0.3, use `"0.2"`; for 0.2, use `"0.1"`.
 
 ## Install
 
 ```toml
-laravel-sentry = "0.4"
+laravel-sentry = "0.5"
 ```
 
 ## At a glance
@@ -88,7 +88,7 @@ fn main() -> ExitCode {
 }
 ```
 
-- Turn on `database` for query breadcrumbs if the app has a database, `opentelemetry` to [link errors to traces](#linking-errors-to-traces), and `sanctum` if [laravel-sanctum](https://crates.io/crates/laravel-sanctum) tokens sign users in: `laravel-sentry = { version = "0.4", features = ["database", "opentelemetry", "sanctum"] }`.
+- Turn on `database` for query breadcrumbs if the app has a database, `opentelemetry` to [link errors to traces](#linking-errors-to-traces), and `sanctum` if [laravel-sanctum](https://crates.io/crates/laravel-sanctum) tokens sign users in: `laravel-sentry = { version = "0.5", features = ["database", "opentelemetry", "sanctum"] }`.
 - Run `laravel sentry:test` after deploying. It sends a test event, waits for it to leave, and prints its event ID.
 - `APP_ENV` is the environment. The sample rates and the other variables are in [the configuration table](docs/api.md#configuration). A DSN or rate that doesn't parse stops the app from starting.
 - `SentryConfig` is a [configuration section](https://laravel.com/rust/docs/configuration), so `with_config` can change any of it. [The user](#adding-the-signed-in-user) and `transport` can only be set there.
